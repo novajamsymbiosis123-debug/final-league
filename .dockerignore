@@ -1,0 +1,12 @@
+node_modules
+.env
+logs
+*.log
+.git
+.gitignore
+README.md
+ARCHITECTURE.md
+deploy.sh
+ecosystem.config.js
+nginx.conf
+docker-compose.yml

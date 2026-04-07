@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CODE COMBAT // PLAYER</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    :root{--g:#00ff41;--m:#ff00ff;--r:#ff3366;--a:#ffaa00;--bg:#050811;--panel:rgba(10,14,39,.85);--bd:#00ff4133;--text:#e0e0e0}
+    body{font-family:'JetBrains Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;position:relative}
+    body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,65,.03) 2px,rgba(0,255,65,.03) 4px),radial-gradient(ellipse at 50% 50%,rgba(10,14,39,.8),var(--bg));pointer-events:none;z-index:0}
+    .wrap{max-width:1400px;margin:0 auto;padding:2rem;position:relative;z-index:1}
+    header{text-align:center;margin-bottom:2.5rem;animation:slideDown .6s ease-out}
+    @keyframes slideDown{from{opacity:0;transform:translateY(-30px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes glow{from{text-shadow:0 0 10px var(--g),0 0 20px var(--g),0 0 40px rgba(0,255,65,.5)}to{text-shadow:0 0 15px var(--g),0 0 30px var(--g),0 0 60px rgba(0,255,65,.7)}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes fadeInLine{to{opacity:1}}
+    @keyframes ping{0%,100%{opacity:1}50%{opacity:.2}}
+    @keyframes scaleIn{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+    @keyframes timerPulse{0%,100%{opacity:1}50%{opacity:.45}}
+    h1{font-family:'Orbitron',sans-serif;font-size:clamp(2rem,6vw,4rem);font-weight:900;color:var(--g);letter-spacing:.1em;margin-bottom:.5rem;animation:glow 2s ease-in-out infinite alternate}
+    .sub{font-size:1.1rem;color:var(--m);letter-spacing:.3em;text-transform:uppercase;opacity:.8}
+    .sock-bar{display:inline-flex;align-items:center;gap:.5rem;font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;padding:.35rem 1rem;border-radius:20px;border:1px solid;margin-top:.8rem;transition:all .3s}
+    .sock-bar.ok{color:var(--g);border-color:rgba(0,255,65,.4);background:rgba(0,255,65,.07)}
+    .sock-bar.bad{color:var(--r);border-color:rgba(255,51,102,.4);background:rgba(255,51,102,.07)}
+    .sock-bar.wait{color:var(--a);border-color:rgba(255,170,0,.4);background:rgba(255,170,0,.07)}
+    .sock-bar .sd{width:7px;height:7px;border-radius:50%;background:currentColor}
+    .sock-bar.ok .sd{animation:ping 1s infinite}
+    #pnd{display:inline-block;margin-top:.8rem;font-family:'Orbitron',sans-serif;font-size:1rem;letter-spacing:.2em;padding:.4rem 1.6rem;border-radius:20px;border:1px solid rgba(0,255,65,.3);color:var(--g);background:rgba(0,255,65,.07);opacity:0;transition:opacity .5s,transform .5s;transform:translateY(6px)}
+
+    /* GRID */
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-bottom:2rem;animation:fadeIn .8s ease-out .2s both}
+    .panel{background:var(--panel);border:2px solid var(--bd);border-radius:8px;padding:2rem;position:relative;backdrop-filter:blur(10px);box-shadow:0 8px 32px rgba(0,255,65,.1);transition:all .3s}
+    .panel:hover{border-color:var(--g);box-shadow:0 8px 48px rgba(0,255,65,.2);transform:translateY(-2px)}
+    .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;padding-bottom:1rem;border-bottom:1px solid var(--bd)}
+    .pt{font-family:'Orbitron',sans-serif;font-size:1.5rem;color:var(--g);letter-spacing:.05em}
+
+    /* TIMER — driven by server push */
+    .timer{display:flex;flex-direction:column;align-items:flex-end}
+    .td{font-size:2rem;font-weight:700;color:var(--g)}
+    .timer.warn .td{color:var(--r);animation:timerPulse .5s ease-in-out infinite}
+    .ts{font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--m);opacity:.55;margin-top:.15rem;text-align:right}
+
+    /* CHALLENGE INFO */
+    .ci{background:rgba(0,255,65,.05);padding:1.5rem;border-radius:4px;border-left:4px solid var(--g);margin-bottom:1.5rem}
+    .ct{font-size:1.2rem;color:var(--g);margin-bottom:.5rem;font-weight:700}
+    .cd{font-size:.9rem;line-height:1.6;opacity:.9}
+    .db{display:inline-block;padding:.3rem .8rem;border-radius:4px;font-size:.75rem;font-weight:700;text-transform:uppercase;margin-top:.5rem}
+    .easy{background:#00ff4144;color:var(--g)}.medium{background:#ffaa0044;color:var(--a)}.hard{background:#ff336644;color:var(--r)}
+    .tc-box{background:rgba(0,255,65,.05);border-radius:4px;padding:1rem;margin-top:1rem;font-size:.85rem}
+
+    /* EDITOR */
+    .editor{background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:1rem;font-family:'JetBrains Mono',monospace;font-size:.9rem;min-height:300px;margin-bottom:1rem;position:relative}
+    textarea{width:100%;min-height:250px;background:transparent;border:none;color:var(--text);font-family:inherit;font-size:inherit;resize:vertical;outline:none;line-height:1.6;padding-left:3rem}
+    .btn-row{display:flex;gap:1rem}
+    .btn{flex:1;padding:1rem 2rem;font-family:'Orbitron',sans-serif;font-size:1rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;border:2px solid;border-radius:4px;cursor:pointer;transition:all .3s;position:relative;overflow:hidden}
+    .btn::before{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent,rgba(255,255,255,.1),transparent);transform:translateX(-100%);transition:transform .6s}
+    .btn:hover::before{transform:translateX(100%)}
+    .btn-p{background:rgba(0,255,65,.1);border-color:var(--g);color:var(--g)}.btn-p:hover:not(:disabled){background:var(--g);color:#050811;box-shadow:0 0 20px var(--g)}
+    .btn-s{background:rgba(255,0,255,.1);border-color:var(--m);color:var(--m)}.btn-s:hover:not(:disabled){background:var(--m);color:#050811;box-shadow:0 0 20px var(--m)}
+    .btn-n{background:rgba(0,255,65,.07);border-color:rgba(0,255,65,.4);color:var(--g);opacity:.7}.btn-n:hover:not(:disabled){opacity:1}
+    .btn:disabled{opacity:.3;cursor:not-allowed}
+
+    /* OUTPUT */
+    .out-panel{grid-column:1/-1;animation:fadeIn .8s ease-out .4s both}
+    .out{background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:1rem;min-height:150px;font-size:.9rem;line-height:1.7;overflow-x:auto}
+    .ol{margin-bottom:.4rem;opacity:0;animation:fadeInLine .3s ease forwards}
+    .ok{color:var(--g)}.er{color:var(--r)}.in{color:var(--m)}.warn-txt{color:var(--a)}
+    .test-row{background:rgba(0,0,0,.3);border-radius:4px;padding:.6rem .8rem;margin:.3rem 0;font-size:.82rem}
+    .test-row.pass{border-left:3px solid var(--g)}.test-row.fail{border-left:3px solid var(--r)}.test-row.skip{border-left:3px solid var(--a);opacity:.6}
+    .test-detail{color:rgba(255,255,255,.5);font-size:.78rem;margin-top:.3rem;padding-left:.5rem}
+    .log-line{color:rgba(255,255,255,.4);font-size:.78rem;font-style:italic;padding-left:.8rem}
+
+    /* STATS */
+    .stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;animation:fadeIn .8s ease-out .6s both}
+    .sc{background:rgba(10,14,39,.6);border:1px solid var(--bd);border-radius:4px;padding:1.5rem;text-align:center;transition:all .3s}
+    .sc:hover{border-color:var(--g);transform:translateY(-2px)}
+    .sv{font-size:2.5rem;font-weight:700;color:var(--g);margin-bottom:.5rem}
+    .sl{font-size:.9rem;text-transform:uppercase;letter-spacing:.1em;opacity:.7}
+
+    /* MODAL */
+    .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:1000;align-items:center;justify-content:center}
+    .modal.on{display:flex;animation:fadeIn .3s ease}
+    .mc{background:#0a0e27;border:2px solid var(--g);border-radius:8px;padding:3rem;max-width:520px;text-align:center;box-shadow:0 0 50px rgba(0,255,65,.3);animation:scaleIn .3s ease}
+    .mt{font-family:'Orbitron',sans-serif;font-size:2.5rem;color:var(--g);margin-bottom:1rem}
+    .mm{font-size:1.1rem;margin-bottom:2rem;line-height:1.6}
+
+    .slot-badge{position:fixed;top:1rem;right:1rem;z-index:100;font-family:'Orbitron',sans-serif;font-size:.75rem;padding:.4rem 1rem;border-radius:20px;border:1px solid;letter-spacing:.15em}
+
+    /* Submitting spinner */
+    .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:rotate .7s linear infinite;margin-right:.5rem;vertical-align:middle}
+    @keyframes rotate{to{transform:rotate(360deg)}}
+
+    select{background:var(--bg);color:var(--g);border:1px solid var(--bd);padding:.5rem;border-radius:4px;font-family:inherit}
+    @media(max-width:768px){.grid{grid-template-columns:1fr}h1{font-size:2.5rem}.panel{padding:1.5rem}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CODE COMBAT</h1>
+    <div class="sub">Terminal Arena</div>
+    <div class="sock-bar wait" id="sbar">
+      <div class="sd"></div><span id="sbar-txt">Connecting…</span>
+    </div>
+    <div id="pnd"></div>
+  </header>
+
+  <div class="grid">
+    <!-- Challenge panel -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt">// CHALLENGE</div>
+        <div class="timer" id="timer">
+          <div class="td">⏱ <span id="tdisp">--:--</span></div>
+          <div class="ts">⚡ pushed from host</div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="ct" id="ctitle">Waiting for host…</div>
+        <div class="cd" id="cdesc">Host will push the challenge when the battle starts.</div>
+        <span class="db" id="dbadge"></span>
+      </div>
+      <div class="tc-box" id="tcbox">
+        <strong style="color:var(--g)">Test Inputs:</strong>
+        <div id="tclist" style="margin-top:.5rem"></div>
+      </div>
+    </div>
+
+    <!-- Editor panel -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt">// CODE EDITOR</div>
+        <select id="langsel">
+          <option value="javascript">JavaScript</option>
+          <option value="python">Python</option>
+        </select>
+      </div>
+      <div class="editor">
+        <textarea id="code" placeholder="// Write your solution here…&#10;function solution(input) {&#10;    // Your code here&#10;}"></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-p" id="btn-run">▶ Run</button>
+        <button class="btn btn-s" id="btn-sub">✓ Submit</button>
+        <button class="btn btn-n" id="btn-new">↻ New</button>
+      </div>
+    </div>
+
+    <!-- Output panel -->
+    <div class="panel out-panel">
+      <div class="ph"><div class="pt">// OUTPUT</div><div id="eval-badge" style="font-size:.72rem;opacity:.6"></div></div>
+      <div class="out" id="out"><div class="ol in">> Ready to code…</div></div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-panel">
+      <div class="sc"><div class="sv" id="stat-s">0</div><div class="sl">Solved</div></div>
+      <div class="sc"><div class="sv" id="stat-a">0</div><div class="sl">Attempts</div></div>
+      <div class="sc"><div class="sv" id="stat-r">0%</div><div class="sl">Success Rate</div></div>
+      <div class="sc"><div class="sv" id="stat-b">--:--</div><div class="sl">Best Time</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modal">
+  <div class="mc">
+    <div class="mt" id="mt">RESULT</div>
+    <div class="mm" id="mm"></div>
+    <button class="btn btn-p" id="btn-close">Continue</button>
+  </div>
+</div>
+
+<script>
+// ══ Slot ══════════════════════════════════════════════════════
+const params = new URLSearchParams(location.search);
+const slot   = params.get('slot') || '1';
+
+// ══ Socket.io ═════════════════════════════════════════════════
+const socket = io({ query: { role: `player${slot}` } });
+
+function setSockBar(st) {
+  const el = document.getElementById('sbar');
+  el.className = `sock-bar ${st}`;
+  document.getElementById('sbar-txt').textContent = {
+    ok  : 'Connected to server',
+    bad : 'Disconnected — refresh to retry',
+    wait: 'Connecting to server…',
+  }[st] || st;
+}
+socket.on('connect',       () => { setSockBar('ok'); socket.emit('player_connected', { slot }); });
+socket.on('disconnect',    () => setSockBar('bad'));
+socket.on('connect_error', () => setSockBar('bad'));
+setSockBar('wait');
+
+// ══ State ═════════════════════════════════════════════════════
+let currentTemplate = { javascript: 'function solution(arr) {\n    // Your code here\n    \n}', python: 'def solution(arr):\n    # Your code here\n    pass' };
+let stats = { solved: 0, attempts: 0, bestTime: null };
+let submitting = false;
+
+const $ = id => document.getElementById(id);
+
+// ══ Socket events ═════════════════════════════════════════════
+
+// ─── Timer pushed from server every 1 second ──────────────────
+// This is the KEY fix: timer is authoritative from the server,
+// not calculated locally in the browser.
+socket.on('timer_tick', ({ player, remaining, danger }) => {
+  const myPlayer = slot === '1' ? 'p1' : 'p2';
+  if (player !== myPlayer) return;
+  $('tdisp').textContent = fmt(remaining);
+  $('timer').classList.toggle('warn', danger);
+});
+
+// ─── Challenge pushed when host sets up ───────────────────────
+socket.on('setup', ({ p1Name, p2Name, challengeData, timeLimit }) => {
+  const myName = slot === '1' ? p1Name : p2Name;
+  const pnd    = $('pnd');
+  pnd.textContent = '👤 ' + myName.toUpperCase();
+  pnd.style.opacity = '1'; pnd.style.transform = 'translateY(0)';
+  slotBadge.textContent = myName.toUpperCase();
+
+  if (challengeData) loadChallenge(challengeData);
+  $('tdisp').textContent = fmt(timeLimit);
+  $('timer').classList.remove('warn');
+});
+
+socket.on('battle_start', () => appendOut('<div class="ol in">> ⚡ Battle started! Good luck!</div>'));
+socket.on('battle_pause', () => appendOut('<div class="ol warn-txt">> ⏸ Host paused the battle.</div>'));
+socket.on('battle_resume',() => appendOut('<div class="ol in">> ▶ Battle resumed!</div>'));
+
+socket.on('battle_reset', ({ timeLimit }) => {
+  $('tdisp').textContent = fmt(timeLimit);
+  $('timer').classList.remove('warn');
+  $('out').innerHTML = '<div class="ol in">> Round reset. Waiting for next round…</div>';
+  submitting = false;
+  enableBtns(true);
+});
+
+socket.on('player_out', ({ player }) => {
+  const myPlayer = slot === '1' ? 'p1' : 'p2';
+  if (player !== myPlayer) return;
+  $('tdisp').textContent = '00:00';
+  $('timer').classList.add('warn');
+  showModal("TIME'S UP!", 'You ran out of time. Better luck next round!', false);
+});
+
+socket.on('player_solved', ({ player }) => {
+  const myPlayer = slot === '1' ? 'p1' : 'p2';
+  if (player !== myPlayer) return;
+  enableBtns(false);
+});
+
+// ─── Evaluation result from server ────────────────────────────
+// Server ran the code in an isolated vm.Context with deep-cloned inputs.
+// No client-side new Function() — fully deterministic.
+socket.on('eval_result', (data) => {
+  submitting = false;
+  enableBtns(true);
+
+  const { isRun, allPassed, syntaxError, totalTimeMs, results, error } = data;
+
+  if (error) {
+    $('out').innerHTML = `<div class="ol er">> ❌ ${escHtml(error)}</div>`;
+    return;
+  }
+
+  if (syntaxError) {
+    $('out').innerHTML = `<div class="ol er">> SyntaxError: ${escHtml(syntaxError)}</div>`;
+    return;
+  }
+
+  // Render results
+  let html = '';
+  (results || []).forEach(r => {
+    const cls  = r.reason === 'skipped' ? 'skip' : r.passed ? 'pass' : 'fail';
+    const icon = r.reason === 'skipped' ? '⊘' : r.passed ? '✓' : '✗';
+    const lbl  = r.reason === 'timeout' ? 'TIMED OUT' : r.reason === 'skipped' ? 'SKIPPED' : r.passed ? 'PASSED' : 'FAILED';
+    html += `<div class="test-row ${cls}">${icon} Test ${r.testNum}: ${lbl}  <span style="opacity:.5">(${r.timeMs}ms)</span>`;
+    if (r.error)   html += `<div class="test-detail">⚠ ${escHtml(r.error)}</div>`;
+    if (!r.passed || !isRun) {
+      html += `<div class="test-detail">Input: <code>${escHtml(r.inputStr)}</code></div>`;
+      html += `<div class="test-detail">Expected: <code>${escHtml(r.expectedStr)}</code></div>`;
+      if (!r.passed) html += `<div class="test-detail">Got: <code>${escHtml(r.actualStr)}</code></div>`;
+    }
+    // Show console.log output from user code
+    if (r.logs && r.logs.length) {
+      r.logs.forEach(l => { html += `<div class="log-line">📝 ${escHtml(l)}</div>`; });
+    }
+    html += '</div>';
+  });
+
+  const passCount = (results || []).filter(r => r.passed).length;
+  const total     = (results || []).length;
+  html += `<div class="ol in" style="margin-top:.5rem;opacity:1">> ${passCount}/${total} tests passed  •  ${totalTimeMs}ms total</div>`;
+  $('out').innerHTML = html;
+  $('eval-badge').textContent = `${passCount}/${total} passed`;
+
+  // If submit (not run) — update stats and show modal
+  if (!isRun) {
+    stats.attempts++;
+    if (allPassed) {
+      stats.solved++;
+      saveStats();
+      showModal('CHALLENGE COMPLETE! 🎉', `All ${total} test cases passed!<br>Evaluated on the server in ${totalTimeMs}ms.`, true);
+    } else {
+      saveStats();
+      showModal('FAILED', `${total - passCount} test case${total-passCount!==1?'s':''} failed. Review your code and try again.`, false);
+    }
+  } else {
+    saveStats(); // update attempt count for Run too? No — only Submit counts
+    // For Run: just show results, no modal
+  }
+});
+
+socket.on('state_sync', (st) => {
+  if (!st) return;
+  const myPlayer = slot === '1' ? 'p1' : 'p2';
+  const rem = st.timers?.[myPlayer] ?? st.timeLimit ?? 0;
+  $('tdisp').textContent = fmt(rem);
+  if (st.challengeData) loadChallenge(st.challengeData);
+  const myName = slot === '1' ? st.p1Name : st.p2Name;
+  if (myName && myName.toUpperCase() !== (slot==='1'?'PLAYER 1':'PLAYER 2')) {
+    const pnd = $('pnd');
+    pnd.textContent = '👤 ' + myName.toUpperCase();
+    pnd.style.opacity = '1'; pnd.style.transform = 'translateY(0)';
+  }
+});
+
+// ══ Code broadcast ════════════════════════════════════════════
+let broadcastTimer = null;
+$('code').addEventListener('keydown', () => socket.emit('code_update', { slot, code: $('code').value }));
+$('code').addEventListener('input', () => {
+  clearTimeout(broadcastTimer);
+  broadcastTimer = setTimeout(() => socket.emit('code_update', { slot, code: $('code').value }), 80);
+});
+
+// ══ Run / Submit → emit submit_code to server ═════════════════
+// All evaluation now happens on the server in evaluator.js.
+// The server uses a fresh vm.Context + deep-cloned inputs per test case.
+
+$('btn-run').addEventListener('click', () => {
+  if (submitting) return;
+  const code = $('code').value.trim();
+  if (!code) { $('out').innerHTML = '<div class="ol er">> Write some code first.</div>'; return; }
+  const lang = $('langsel').value;
+  submitting = true;
+  enableBtns(false);
+  $('out').innerHTML = '<div class="ol in"><span class="spin"></span> Running on server…</div>';
+  $('eval-badge').textContent = '';
+  socket.emit('submit_code', { slot, code, language: lang, isRun: true });
+});
+
+$('btn-sub').addEventListener('click', () => {
+  if (submitting) return;
+  const code = $('code').value.trim();
+  if (!code) { $('out').innerHTML = '<div class="ol er">> Write some code first.</div>'; return; }
+  const lang = $('langsel').value;
+  submitting = true;
+  enableBtns(false);
+  $('out').innerHTML = '<div class="ol in"><span class="spin"></span> Submitting to server evaluator…</div>';
+  $('eval-badge').textContent = '';
+  socket.emit('submit_code', { slot, code, language: lang, isRun: false });
+});
+
+$('btn-new').addEventListener('click', () => {
+  $('code').value = currentTemplate[$('langsel').value] || '';
+  $('out').innerHTML = '<div class="ol in">> Template reloaded. Start coding!</div>';
+});
+
+$('langsel').addEventListener('change', () => {
+  $('code').value = currentTemplate[$('langsel').value] || '';
+});
+
+$('btn-close').addEventListener('click', () => $('modal').classList.remove('on'));
+
+// ══ Challenge loader ══════════════════════════════════════════
+function loadChallenge(ch) {
+  $('ctitle').textContent = ch.title;
+  $('cdesc').textContent  = ch.desc;
+  const db = $('dbadge');
+  db.textContent = ch.difficulty; db.className = `db ${ch.difficulty}`;
+  currentTemplate = ch.template || currentTemplate;
+  $('code').value = currentTemplate[$('langsel').value] || '';
+  // Show test inputs (NOT expected values — those are on the server)
+  $('tclist').innerHTML = (ch.testInputs || []).map((inp, i) => {
+    const s = typeof inp === 'object' ? JSON.stringify(inp) : String(inp);
+    return `<div style="margin:.2rem 0;opacity:.8">Test ${i+1}: Input = <code style="color:var(--g)">${escHtml(s)}</code></div>`;
+  }).join('');
+  $('out').innerHTML = '<div class="ol in">> Challenge loaded. Write your solution and click Submit!</div>';
+}
+
+// ══ Stats ══════════════════════════════════════════════════════
+function saveStats() { localStorage.setItem('cc-stats', JSON.stringify(stats)); updateStats(); }
+function loadStats() { const s = localStorage.getItem('cc-stats'); if (s) stats = JSON.parse(s); updateStats(); }
+function updateStats() {
+  $('stat-s').textContent = stats.solved;
+  $('stat-a').textContent = stats.attempts;
+  $('stat-r').textContent = stats.attempts > 0 ? Math.round(stats.solved/stats.attempts*100)+'%' : '0%';
+  if (stats.bestTime != null) $('stat-b').textContent = fmt(stats.bestTime);
+}
+loadStats();
+
+// ══ Helpers ════════════════════════════════════════════════════
+function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function appendOut(html) { $('out').innerHTML += html; }
+function enableBtns(on) {
+  $('btn-run').disabled = !on;
+  $('btn-sub').disabled = !on;
+}
+function showModal(title, msg, ok) {
+  $('mt').textContent = title; $('mt').style.color = ok ? 'var(--g)' : 'var(--r)';
+  $('mm').innerHTML = msg;
+  $('mc') && ($('mc').style.borderColor = ok ? 'var(--g)' : 'var(--r)');
+  $('modal').classList.add('on');
+}
+
+// ══ Slot badge ═════════════════════════════════════════════════
+const slotBadge = document.createElement('div');
+slotBadge.className = 'slot-badge';
+slotBadge.style.cssText = slot === '1'
+  ? 'color:#00ff41;border-color:#00ff4144;background:rgba(0,255,65,.08)'
+  : 'color:#ff00ff;border-color:#ff00ff44;background:rgba(255,0,255,.08)';
+slotBadge.textContent = slot === '1' ? 'PLAYER 1' : 'PLAYER 2';
+document.body.appendChild(slotBadge);
+</script>
+</body>
+</html>

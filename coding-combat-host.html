@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CODE COMBAT // HOST TERMINAL</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    :root{--g:#00ff41;--m:#ff00ff;--r:#ff3366;--a:#ffaa00;--bg:#050811;--panel:rgba(10,14,39,.85);--border:rgba(0,255,65,.2);--text:#d0d8e8}
+    body{font-family:'JetBrains Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,255,65,.022) 3px,rgba(0,255,65,.022) 4px)}
+    body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(0,255,65,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,65,.04) 1px,transparent 1px);background-size:48px 48px}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes glow{from{text-shadow:0 0 12px var(--g),0 0 30px rgba(0,255,65,.4)}to{text-shadow:0 0 20px var(--g),0 0 60px rgba(0,255,65,.7)}}
+    @keyframes ping{0%,100%{opacity:1}50%{opacity:.2}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+    @keyframes bounce{from{transform:translateY(0)}to{transform:translateY(-14px)}}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    @keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+    /* SETUP */
+    #setup-screen{position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:2rem;animation:fadeUp .6s ease both}
+    .logo{font-family:'Orbitron',sans-serif;font-size:clamp(2rem,6vw,4rem);font-weight:900;color:var(--g);letter-spacing:.12em;text-align:center;animation:glow 2.4s ease-in-out infinite alternate;margin-bottom:.4rem}
+    .logo-sub{font-size:.82rem;color:var(--m);letter-spacing:.4em;text-transform:uppercase;text-align:center;opacity:.8;margin-bottom:.8rem}
+    .conn-badge{display:inline-flex;align-items:center;gap:.5rem;font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;padding:.35rem 1rem;border-radius:20px;border:1px solid;margin-bottom:2rem}
+    .conn-badge.ok{color:var(--g);border-color:rgba(0,255,65,.4);background:rgba(0,255,65,.07)}
+    .conn-badge.bad{color:var(--r);border-color:rgba(255,51,102,.4);background:rgba(255,51,102,.07)}
+    .conn-badge.wait{color:var(--a);border-color:rgba(255,170,0,.4);background:rgba(255,170,0,.07)}
+    .conn-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+    .conn-badge.ok .conn-dot{animation:ping 1s infinite}
+    .setup-card{background:var(--panel);border:2px solid var(--border);border-radius:10px;padding:2.5rem 3rem;width:100%;max-width:720px;box-shadow:0 0 60px rgba(0,255,65,.08);backdrop-filter:blur(12px)}
+    .setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem 2rem;margin-bottom:2rem}
+    .fg{display:flex;flex-direction:column;gap:.45rem}
+    .fg.full{grid-column:1/-1}
+    label{font-size:.7rem;text-transform:uppercase;letter-spacing:.2em;color:var(--g);opacity:.7}
+    .p2 label{color:var(--m)}
+    input,select{background:rgba(0,0,0,.5);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:.93rem;padding:.7rem 1rem;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+    input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(0,255,65,.12)}
+    input::placeholder{opacity:.3}
+    select option{background:#0a0e27}
+    .p1-field input{border-color:rgba(0,255,65,.28)} .p1-field input:focus{border-color:var(--g)}
+    .p2-field input{border-color:rgba(255,0,255,.28)} .p2-field input:focus{border-color:var(--m);box-shadow:0 0 0 3px rgba(255,0,255,.12)}
+    .divider{height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);margin:1.4rem 0}
+    .btn-start{width:100%;padding:1.05rem;font-family:'Orbitron',sans-serif;font-size:1.05rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;background:rgba(0,255,65,.1);border:2px solid var(--g);color:var(--g);border-radius:6px;cursor:pointer;transition:all .25s;position:relative;overflow:hidden}
+    .btn-start::before{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent,rgba(255,255,255,.08),transparent);transform:translateX(-100%);transition:transform .6s}
+    .btn-start:hover{background:var(--g);color:#050811;box-shadow:0 0 30px var(--g)}
+    .btn-start:hover::before{transform:translateX(100%)}
+
+    /* BATTLE */
+    #battle-screen{display:none;flex-direction:column;position:relative;z-index:10;min-height:100vh;padding:1.4rem 1.8rem 2rem}
+    #battle-screen.active{display:flex}
+    .top-bar{display:flex;align-items:center;gap:.8rem;margin-bottom:1.2rem;animation:fadeUp .4s ease both;flex-wrap:wrap}
+    .top-logo{font-family:'Orbitron',sans-serif;font-size:1.3rem;font-weight:900;color:var(--g);letter-spacing:.1em;text-shadow:0 0 10px var(--g)}
+    .top-badge{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;background:rgba(0,255,65,.1);border:1px solid var(--border);padding:.28rem .8rem;border-radius:20px;color:var(--g);transition:all .3s}
+    .sock-pill{font-size:.62rem;letter-spacing:.15em;text-transform:uppercase;padding:.25rem .75rem;border-radius:20px;border:1px solid;display:flex;align-items:center;gap:.35rem}
+    .sock-pill.ok{border-color:rgba(0,255,65,.35);color:var(--g);background:rgba(0,255,65,.07)}
+    .sock-pill.bad{border-color:rgba(255,51,102,.35);color:var(--r);background:rgba(255,51,102,.07)}
+    .sock-pill .sp-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+    .sock-pill.ok .sp-dot{animation:ping 1s infinite}
+    .ch-strip{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.8rem 1.4rem;display:flex;align-items:center;gap:1.2rem;margin-bottom:1.2rem;animation:fadeUp .5s ease .1s both;flex-wrap:wrap}
+    .ch-lbl{font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;opacity:.45}
+    .ch-title{font-size:.95rem;color:var(--g);font-weight:700}
+    .ch-desc{font-size:.78rem;opacity:.72;flex:1;min-width:180px}
+    .badge{padding:.22rem .65rem;border-radius:4px;font-size:.68rem;font-weight:700;text-transform:uppercase;flex-shrink:0}
+    .easy{background:rgba(0,255,65,.15);color:var(--g)}.medium{background:rgba(255,170,0,.15);color:var(--a)}.hard{background:rgba(255,51,102,.15);color:var(--r)}
+    .arena{flex:1;display:grid;grid-template-columns:1fr auto 1fr;gap:1.2rem;align-items:start;animation:fadeUp .6s ease .2s both}
+
+    /* PLAYER CARD */
+    .pc{background:var(--panel);border:2px solid var(--border);border-radius:10px;padding:1.6rem;position:relative;overflow:hidden;transition:border-color .3s,box-shadow .3s}
+    .pc::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--cc,var(--g));box-shadow:0 0 18px var(--cc,var(--g))}
+    .pc.p1{--cc:var(--g)}.pc.p2{--cc:var(--m)}
+    .pc.solved{border-color:var(--cc)}.pc.p1.solved{box-shadow:0 0 40px rgba(0,255,65,.15)}.pc.p2.solved{box-shadow:0 0 40px rgba(255,0,255,.15)}
+    .pc.out{opacity:.5;filter:saturate(.3)}
+    .ph{display:flex;align-items:center;gap:.9rem;margin-bottom:1.2rem}
+    .av{width:46px;height:46px;border-radius:50%;border:2px solid var(--cc);display:flex;align-items:center;justify-content:center;font-size:1.3rem;background:rgba(0,0,0,.4);flex-shrink:0}
+    .pn{font-family:'Orbitron',sans-serif;font-size:1.2rem;font-weight:700;color:var(--cc);letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pr{font-size:.65rem;letter-spacing:.2em;text-transform:uppercase;opacity:.4;margin-top:.12rem}
+    .tb{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:1.1rem;text-align:center;margin-bottom:1rem}
+    .tl{font-size:.62rem;letter-spacing:.25em;text-transform:uppercase;opacity:.38;margin-bottom:.4rem}
+    .ts{font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;color:var(--m);opacity:.5;margin-top:.25rem}
+    .tv{font-family:'Orbitron',sans-serif;font-size:3.2rem;font-weight:700;color:var(--cc);line-height:1;letter-spacing:.05em;text-shadow:0 0 18px var(--cc);transition:color .3s}
+    .tv.danger{color:var(--r)!important;text-shadow:0 0 18px var(--r);animation:blink .5s infinite}
+    .sr{display:flex;align-items:center;gap:.65rem;margin-bottom:1rem}
+    .sd{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+    .sd.idle{background:rgba(255,255,255,.2)}.sd.coding{background:var(--a);box-shadow:0 0 8px var(--a);animation:ping 1s infinite}
+    .sd.p2c{background:var(--m);box-shadow:0 0 8px var(--m);animation:ping 1s infinite}.sd.solved{background:var(--g);box-shadow:0 0 10px var(--g)}.sd.out{background:var(--r);box-shadow:0 0 8px var(--r)}
+    .st{font-size:.8rem;opacity:.65}
+    .ms{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin-bottom:1rem}
+    .msv{font-family:'Orbitron',sans-serif;font-size:1.4rem;font-weight:700;color:var(--cc)}
+    .msl{font-size:.6rem;letter-spacing:.15em;text-transform:uppercase;opacity:.4;margin-top:.15rem}
+    .msc{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.05);border-radius:6px;padding:.6rem .9rem;text-align:center}
+
+    /* LIVE CODE */
+    .lcw{margin-bottom:1rem}
+    .lch{display:flex;align-items:center;justify-content:space-between;margin-bottom:.4rem}
+    .lcl{font-size:.62rem;letter-spacing:.22em;text-transform:uppercase;color:var(--cc);opacity:.75;display:flex;align-items:center;gap:.4rem}
+    .ld{width:6px;height:6px;border-radius:50%;background:var(--cc);box-shadow:0 0 6px var(--cc);animation:ping 1.2s infinite;flex-shrink:0}
+    .ld.off{animation:none;opacity:.2}
+    .lc-cnt{font-size:.6rem;opacity:.32}
+    .lcb{background:#020408;border:1px solid rgba(255,255,255,.07);border-left:3px solid var(--cc);border-radius:0 6px 6px 0;height:190px;overflow-y:auto;font-size:.76rem;line-height:1.65;scrollbar-width:thin;scrollbar-color:var(--cc) transparent}
+    .lcb::-webkit-scrollbar{width:3px}.lcb::-webkit-scrollbar-thumb{background:var(--cc);border-radius:2px}
+    .ct{display:table;width:100%;padding:.7rem 0}.cr{display:table-row}
+    .ln{display:table-cell;width:34px;min-width:34px;text-align:right;padding-right:.6rem;padding-left:.4rem;color:var(--cc);opacity:.2;user-select:none;font-size:.7rem;vertical-align:top}
+    .lc2{display:table-cell;white-space:pre-wrap;word-break:break-all;color:var(--text);padding-right:.6rem;vertical-align:top}
+    .kw{color:#c792ea}.fn{color:#82aaff}.str{color:#c3e88d}.num{color:#f78c6c}.cmt{color:#4a6070;font-style:italic}
+    .cur{display:inline-block;width:2px;height:.9em;background:var(--cc);margin-left:1px;vertical-align:text-bottom;animation:blink .8s step-end infinite}
+    .nc{color:rgba(255,255,255,.18);font-style:italic;padding:1rem 1.2rem;font-size:.75rem}
+    .ab{display:flex;gap:2px;height:16px;align-items:flex-end;margin-top:.35rem}
+    .ac{flex:1;background:var(--cc);border-radius:1px 1px 0 0;opacity:0;transition:height .15s,opacity .4s;min-height:2px}
+    .kt{font-size:.62rem;opacity:.4;text-align:right;margin-top:.2rem;letter-spacing:.05em;transition:opacity .3s}
+    .kt.active{opacity:.8;color:var(--cc)}
+
+    /* ACTIONS */
+    .ca{display:flex;gap:.65rem}
+    .ba{flex:1;padding:.65rem;font-family:'Orbitron',sans-serif;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border:2px solid;border-radius:4px;cursor:pointer;transition:all .2s}
+    .bs{background:rgba(0,255,65,.1);border-color:var(--g);color:var(--g)}.bs:hover:not(:disabled){background:var(--g);color:#050811;box-shadow:0 0 18px var(--g)}
+    .p2 .bs{background:rgba(255,0,255,.1);border-color:var(--m);color:var(--m)}.p2 .bs:hover:not(:disabled){background:var(--m);color:#050811;box-shadow:0 0 18px var(--m)}
+    .bf{background:rgba(255,51,102,.1);border-color:var(--r);color:var(--r)}.bf:hover:not(:disabled){background:var(--r);color:#fff;box-shadow:0 0 18px var(--r)}
+    .ba:disabled{opacity:.28;cursor:not-allowed}
+
+    /* VS */
+    .vs{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding-top:3rem;min-width:70px}
+    .vst{font-family:'Orbitron',sans-serif;font-size:1.8rem;font-weight:900;background:linear-gradient(135deg,var(--g),var(--m));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    .vsl{width:2px;height:70px;background:linear-gradient(to bottom,transparent,var(--border),transparent)}
+
+    /* HOST CONTROLS */
+    .hc{display:flex;align-items:center;justify-content:center;gap:.9rem;margin-top:1.2rem;animation:fadeUp .7s ease .35s both;flex-wrap:wrap}
+    .bc{padding:.7rem 1.6rem;font-family:'Orbitron',sans-serif;font-size:.76rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border-radius:4px;border:2px solid;cursor:pointer;transition:all .2s}
+    .bc.g{background:rgba(0,255,65,.1);border-color:var(--g);color:var(--g)}.bc.g:hover{background:var(--g);color:#050811;box-shadow:0 0 18px var(--g)}
+    .bc.amber{background:rgba(255,170,0,.1);border-color:var(--a);color:var(--a)}.bc.amber:hover{background:var(--a);color:#050811}
+    .bc.red{background:rgba(255,51,102,.1);border-color:var(--r);color:var(--r)}.bc.red:hover{background:var(--r);color:#fff}
+    .bc.ghost{background:transparent;border-color:var(--border);color:var(--text);opacity:.5}.bc.ghost:hover{border-color:var(--text);opacity:1}
+    .bc:disabled{opacity:.22;cursor:not-allowed;pointer-events:none}
+
+    /* WINNER */
+    #wo{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.93);align-items:center;justify-content:center;flex-direction:column;gap:1.2rem}
+    #wo.active{display:flex;animation:fadeIn .4s ease both}
+    .wc{font-size:4.5rem;animation:bounce 1s ease infinite alternate}
+    .wl{font-family:'Orbitron',sans-serif;font-size:.85rem;letter-spacing:.4em;text-transform:uppercase;color:var(--g);opacity:.65}
+    .wn{font-family:'Orbitron',sans-serif;font-size:clamp(2.2rem,7vw,4.5rem);font-weight:900;letter-spacing:.08em;animation:glow 1.5s ease-in-out infinite alternate}
+    .wt{font-size:.95rem;opacity:.55;background:rgba(0,255,65,.08);border:1px solid var(--border);padding:.45rem 1.4rem;border-radius:20px}
+    .cc{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:501}
+    .cf{position:absolute;top:-20px;border-radius:2px;animation:fall linear forwards}
+
+    @media(max-width:860px){.arena{grid-template-columns:1fr}.vs{flex-direction:row;padding-top:0}.vsl{width:40px;height:2px;background:linear-gradient(to right,transparent,var(--border),transparent)}}
+  </style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="setup-screen">
+  <div class="logo">CODE COMBAT</div>
+  <div class="logo-sub">// Host Terminal — Battle Setup</div>
+  <div class="conn-badge wait" id="cb"><div class="conn-dot"></div><span id="ct">Connecting…</span></div>
+  <div class="setup-card">
+    <div class="setup-grid">
+      <div class="fg p1-field"><label>⚡ Player 1 Handle</label><input id="p1n" type="text" placeholder="Enter callsign…" maxlength="30"/></div>
+      <div class="fg p2-field p2"><label>⚡ Player 2 Handle</label><input id="p2n" type="text" placeholder="Enter callsign…" maxlength="30"/></div>
+      <div class="fg full"><label>// Select Challenge</label>
+        <select id="csel">
+          <option value="1">Array Sum — Easy (5 min)</option>
+          <option value="2">Reverse String — Easy (5 min)</option>
+          <option value="3">Find Maximum — Easy (5 min)</option>
+          <option value="4">Palindrome Check — Medium (7 min)</option>
+          <option value="5">FizzBuzz — Medium (7 min)</option>
+          <option value="6">Binary Search — Hard (10 min)</option>
+          <option value="random">🎲 Random</option>
+        </select>
+      </div>
+      <div class="fg full"><label>⏱ Custom Time (seconds) — 0 = challenge default</label><input id="ctm" type="number" value="0" min="30" max="7200" placeholder="e.g. 300"/></div>
+    </div>
+    <div class="divider"></div>
+    <button class="btn-start" id="btn-begin">▶ &nbsp; INITIATE BATTLE</button>
+  </div>
+</div>
+
+<!-- BATTLE -->
+<div id="battle-screen">
+  <div class="top-bar">
+    <div class="top-logo">CODE COMBAT</div>
+    <div class="top-badge" id="sb">● STANDBY</div>
+    <div class="sock-pill bad" id="sp"><div class="sp-dot"></div><span id="spt">OFFLINE</span></div>
+    <button class="bc ghost" id="btn-back" style="padding:.35rem .9rem;font-size:.68rem;margin-left:auto">← SETUP</button>
+  </div>
+
+  <div class="ch-strip">
+    <div><div class="ch-lbl">Challenge</div><div class="ch-title" id="cht">—</div></div>
+    <div class="ch-desc" id="chd">—</div>
+    <span class="badge" id="chb">—</span>
+  </div>
+
+  <div class="arena">
+    <!-- P1 -->
+    <div class="pc p1" id="cp1">
+      <div class="ph"><div class="av">🧑‍💻</div><div><div class="pn" id="np1">PLAYER 1</div><div class="pr">Contestant · Slot 1</div></div></div>
+      <div class="tb"><div class="tl">TIME REMAINING</div><div class="tv" id="tp1">--:--</div><div class="ts">⚡ pushed via socket.io</div></div>
+      <div class="sr"><div class="sd idle" id="dp1"></div><div class="st" id="stp1">Waiting to start…</div></div>
+      <div class="ms">
+        <div class="msc"><div class="msv" id="sv1">0</div><div class="msl">Solved</div></div>
+        <div class="msc"><div class="msv" id="tu1">--:--</div><div class="msl">Finish time</div></div>
+      </div>
+      <div class="lcw">
+        <div class="lch"><div class="lcl"><div class="ld off" id="ld1"></div>Live Code</div><div class="lc-cnt" id="lc1">0 lines</div></div>
+        <div class="lcb" id="cb1"><div class="nc">Waiting for player to connect…</div></div>
+        <div class="ab" id="ab1"></div><div class="kt" id="kt1">no keystrokes yet</div>
+      </div>
+      <div class="ca">
+        <button class="ba bs" id="ss1" disabled>✓ Mark Solved</button>
+        <button class="ba bf" id="sf1" disabled>✗ Time Out</button>
+      </div>
+    </div>
+
+    <!-- VS -->
+    <div class="vs"><div class="vsl"></div><div class="vst">VS</div><div class="vsl"></div></div>
+
+    <!-- P2 -->
+    <div class="pc p2" id="cp2">
+      <div class="ph"><div class="av">🧑‍💻</div><div><div class="pn" id="np2">PLAYER 2</div><div class="pr">Contestant · Slot 2</div></div></div>
+      <div class="tb"><div class="tl">TIME REMAINING</div><div class="tv" id="tp2">--:--</div><div class="ts">⚡ pushed via socket.io</div></div>
+      <div class="sr"><div class="sd idle" id="dp2"></div><div class="st" id="stp2">Waiting to start…</div></div>
+      <div class="ms">
+        <div class="msc"><div class="msv" id="sv2">0</div><div class="msl">Solved</div></div>
+        <div class="msc"><div class="msv" id="tu2">--:--</div><div class="msl">Finish time</div></div>
+      </div>
+      <div class="lcw">
+        <div class="lch"><div class="lcl"><div class="ld off" id="ld2"></div>Live Code</div><div class="lc-cnt" id="lc2">0 lines</div></div>
+        <div class="lcb" id="cb2"><div class="nc">Waiting for player to connect…</div></div>
+        <div class="ab" id="ab2"></div><div class="kt" id="kt2">no keystrokes yet</div>
+      </div>
+      <div class="ca">
+        <button class="ba bs" id="ss2" disabled>✓ Mark Solved</button>
+        <button class="ba bf" id="sf2" disabled>✗ Time Out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hc">
+    <button class="bc g"     id="btn-start">▶ START BATTLE</button>
+    <button class="bc amber" id="btn-pause" disabled>⏸ PAUSE</button>
+    <button class="bc red"   id="btn-reset" disabled>↺ RESET</button>
+  </div>
+</div>
+
+<!-- WINNER -->
+<div id="wo">
+  <div class="cc" id="conf"></div>
+  <div class="wc">🏆</div><div class="wl">WINNER</div>
+  <div class="wn" id="wn" style="color:var(--g)">—</div>
+  <div class="wt" id="wt"></div>
+  <button class="bc g" id="btn-nr" style="margin-top:.8rem">↻ &nbsp; NEXT ROUND</button>
+</div>
+
+<script>
+// ══ Socket ════════════════════════════════════════════════
+const socket = io({ query: { role: 'host' } });
+const $  = id => document.getElementById(id);
+
+// ══ State ═════════════════════════════════════════════════
+let scores = { p1: 0, p2: 0 };
+let localSt = { p1: 'idle', p2: 'idle' };
+let kc = { p1: 0, p2: 0 }, lk = { p1: 0, p2: 0 }, ats = { p1: [], p2: [] };
+let curTimeLimit = 0;
+
+// ══ DOM refs ══════════════════════════════════════════════
+const R = {
+  name  : { p1: $('np1'),  p2: $('np2')  },
+  timer : { p1: $('tp1'),  p2: $('tp2')  },
+  dot   : { p1: $('dp1'),  p2: $('dp2')  },
+  st    : { p1: $('stp1'), p2: $('stp2') },
+  sv    : { p1: $('sv1'),  p2: $('sv2')  },
+  tu    : { p1: $('tu1'),  p2: $('tu2')  },
+  ss    : { p1: $('ss1'),  p2: $('ss2')  },
+  sf    : { p1: $('sf1'),  p2: $('sf2')  },
+  card  : { p1: $('cp1'),  p2: $('cp2')  },
+  cb    : { p1: $('cb1'),  p2: $('cb2')  },
+  ld    : { p1: $('ld1'),  p2: $('ld2')  },
+  lc    : { p1: $('lc1'),  p2: $('lc2')  },
+  ab    : { p1: $('ab1'),  p2: $('ab2')  },
+  kt    : { p1: $('kt1'),  p2: $('kt2')  },
+};
+
+// Build activity columns
+['p1','p2'].forEach(p => {
+  for (let i = 0; i < 20; i++) {
+    const d = document.createElement('div');
+    d.className = 'ac'; R.ab[p].appendChild(d);
+  }
+});
+
+// ══ Socket status ═════════════════════════════════════════
+function sockStatus(st) {
+  const cb = $('cb'), sp = $('sp');
+  const lbls = { ok: 'Connected', bad: 'Offline', wait: 'Connecting…' };
+  cb.className = `conn-badge ${st}`; $('ct').textContent = lbls[st];
+  sp.className = `sock-pill ${st === 'ok' ? 'ok' : 'bad'}`;
+  $('spt').textContent = st === 'ok' ? 'LIVE SOCKET' : 'OFFLINE';
+}
+socket.on('connect',       () => sockStatus('ok'));
+socket.on('disconnect',    () => sockStatus('bad'));
+socket.on('connect_error', () => sockStatus('bad'));
+sockStatus('wait');
+
+// ══ Setup → emit ══════════════════════════════════════════
+$('btn-begin').addEventListener('click', () => {
+  const n1 = $('p1n').value.trim() || 'PLAYER 1';
+  const n2 = $('p2n').value.trim() || 'PLAYER 2';
+  const sel = $('csel').value;
+  const ct  = parseInt($('ctm').value) || 0;
+  const ids = [1,2,3,4,5,6];
+  const cid = sel === 'random' ? ids[Math.floor(Math.random()*ids.length)] : parseInt(sel);
+
+  R.name.p1.textContent = n1.toUpperCase();
+  R.name.p2.textContent = n2.toUpperCase();
+
+  $('setup-screen').style.display = 'none';
+  $('battle-screen').classList.add('active');
+
+  socket.emit('setup', { p1Name: n1, p2Name: n2, challengeId: cid, timeLimit: ct });
+});
+
+// ══ Setup response from server ════════════════════════════
+socket.on('setup', ({ challengeData, timeLimit }) => {
+  curTimeLimit = timeLimit;
+  if (challengeData) {
+    $('cht').textContent = challengeData.title;
+    $('chd').textContent = challengeData.desc;
+    $('chb').textContent = challengeData.difficulty.toUpperCase();
+    $('chb').className   = `badge ${challengeData.difficulty}`;
+  }
+  fmtTimer('p1', timeLimit); fmtTimer('p2', timeLimit);
+});
+
+// ══ Battle controls ═══════════════════════════════════════
+$('btn-start').addEventListener('click', () => {
+  socket.emit('start');
+  $('btn-start').disabled = true;
+  $('btn-pause').disabled = $('btn-reset').disabled = false;
+  setSb('● LIVE', 'var(--g)', 'rgba(0,255,65,.12)');
+  setStatus('p1','coding'); setStatus('p2','coding');
+  R.ss.p1.disabled = R.ss.p2.disabled = false;
+  R.sf.p1.disabled = R.sf.p2.disabled = false;
+});
+
+$('btn-pause').addEventListener('click', () => {
+  const pausing = $('btn-pause').textContent.includes('PAUSE');
+  socket.emit(pausing ? 'pause' : 'resume');
+  $('btn-pause').textContent = pausing ? '▶ RESUME' : '⏸ PAUSE';
+  setSb(pausing ? '⏸ PAUSED' : '● LIVE', pausing ? 'var(--a)' : 'var(--g)');
+});
+
+$('btn-reset').addEventListener('click', () => {
+  socket.emit('reset');
+  resetUI();
+});
+
+$('btn-back').addEventListener('click', () => {
+  socket.emit('reset');
+  resetUI();
+  $('battle-screen').classList.remove('active');
+  $('setup-screen').style.display = 'flex';
+});
+
+$('btn-nr').addEventListener('click', () => {
+  $('wo').classList.remove('active');
+  socket.emit('reset');
+  resetUI();
+});
+
+R.ss.p1.addEventListener('click', () => socket.emit('host_mark_solved', { player: 'p1' }));
+R.ss.p2.addEventListener('click', () => socket.emit('host_mark_solved', { player: 'p2' }));
+R.sf.p1.addEventListener('click', () => socket.emit('host_mark_out', { player: 'p1' }));
+R.sf.p2.addEventListener('click', () => socket.emit('host_mark_out', { player: 'p2' }));
+
+// ══ Timer ticks from server ═══════════════════════════════
+socket.on('timer_tick', ({ player, remaining, danger }) => {
+  fmtTimer(player, remaining);
+  R.timer[player].classList.toggle('danger', danger);
+});
+
+// ══ Player events ═════════════════════════════════════════
+socket.on('player_connected', ({ slot }) => {
+  const p = slot === '1' ? 'p1' : 'p2';
+  R.ld[p].classList.remove('off');
+  R.cb[p].innerHTML = `<div class="nc">${R.name[p].textContent} connected ✓</div>`;
+});
+
+socket.on('code_update', ({ slot, code }) => {
+  const p = slot === '1' ? 'p1' : 'p2';
+  renderCode(p, code);
+  R.ld[p].classList.remove('off');
+  kc[p]++; lk[p] = Date.now();
+  pushAct(p); updateKt(p);
+});
+
+socket.on('player_solved', ({ player, timeUsed }) => {
+  localSt[player] = 'solved';
+  R.tu[player].textContent = fmt(timeUsed);
+  scores[player]++; R.sv[player].textContent = scores[player];
+  setStatus(player, 'solved');
+  R.card[player].classList.add('solved');
+  R.ss[player].disabled = R.sf[player].disabled = true;
+  R.timer[player].classList.remove('danger');
+});
+
+socket.on('player_out', ({ player }) => {
+  localSt[player] = 'out';
+  fmtTimer(player, 0);
+  setStatus(player, 'out');
+  R.card[player].classList.add('out');
+  R.ss[player].disabled = R.sf[player].disabled = true;
+  R.timer[player].classList.remove('danger');
+  R.timer[player].classList.add('danger');
+  R.tu[player].textContent = 'TIMEOUT';
+});
+
+socket.on('battle_reset', ({ timeLimit }) => {
+  curTimeLimit = timeLimit;
+  resetUI();
+});
+
+socket.on('winner', ({ winner, p1Name, p2Name, finishTime }) => {
+  const wn    = winner ? (winner === 'p1' ? p1Name : p2Name).toUpperCase() : 'NO WINNER';
+  const wc    = !winner ? 'var(--r)' : winner === 'p1' ? 'var(--g)' : 'var(--m)';
+  $('wn').textContent = wn; $('wn').style.color = wc;
+  $('wt').textContent = winner ? `Solved in ${fmt(finishTime[winner])} 🎯` : 'Both players failed.';
+  $('wo').classList.add('active');
+  spawnConfetti(!!winner, wc);
+  $('btn-start').disabled = false;
+  $('btn-pause').disabled = $('btn-reset').disabled = true;
+  $('btn-pause').textContent = '⏸ PAUSE';
+  setSb('● STANDBY', '', '');
+});
+
+socket.on('state_sync', (st) => {
+  if (!st) return;
+  curTimeLimit = st.timeLimit || 0;
+  fmtTimer('p1', st.timers?.p1 ?? 0);
+  fmtTimer('p2', st.timers?.p2 ?? 0);
+  if (st.p1Name) R.name.p1.textContent = st.p1Name.toUpperCase();
+  if (st.p2Name) R.name.p2.textContent = st.p2Name.toUpperCase();
+  if (st.challengeData) {
+    $('cht').textContent = st.challengeData.title;
+    $('chd').textContent = st.challengeData.desc;
+    $('chb').textContent = st.challengeData.difficulty?.toUpperCase();
+    $('chb').className   = `badge ${st.challengeData.difficulty}`;
+  }
+});
+
+// ══ UI helpers ════════════════════════════════════════════
+function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function fmtTimer(p, s) { R.timer[p].textContent = fmt(s); }
+function setSb(txt, color, bg) {
+  const el = $('sb');
+  el.textContent = txt;
+  if (color !== undefined) el.style.color = color;
+  if (bg    !== undefined) el.style.background = bg || '';
+}
+
+function setStatus(p, st) {
+  localSt[p] = st;
+  R.dot[p].className = 'sd';
+  R.dot[p].classList.add({ idle:'idle', coding: p==='p2'?'p2c':'coding', solved:'solved', out:'out' }[st] || 'idle');
+  R.st[p].textContent = { idle:'Waiting to start…', coding:'Coding in progress…', solved:'Challenge solved! ✓', out:'Time expired ✗' }[st] || '';
+}
+
+function resetUI() {
+  localSt = { p1:'idle', p2:'idle' };
+  kc = { p1:0, p2:0 }; ats = { p1:[], p2:[] };
+  fmtTimer('p1', curTimeLimit); fmtTimer('p2', curTimeLimit);
+  setStatus('p1','idle'); setStatus('p2','idle');
+  R.tu.p1.textContent = R.tu.p2.textContent = '--:--';
+  R.ss.p1.disabled = R.ss.p2.disabled = true;
+  R.sf.p1.disabled = R.sf.p2.disabled = true;
+  R.card.p1.className = 'pc p1'; R.card.p2.className = 'pc p2';
+  R.timer.p1.classList.remove('danger'); R.timer.p2.classList.remove('danger');
+  $('btn-start').disabled = false;
+  $('btn-pause').disabled = $('btn-reset').disabled = true;
+  $('btn-pause').textContent = '⏸ PAUSE';
+  setSb('● STANDBY','','');
+  ['p1','p2'].forEach(p => {
+    R.cb[p].innerHTML = '<div class="nc">Waiting for player to connect…</div>';
+    R.ld[p].classList.add('off');
+    R.lc[p].textContent = '0 lines';
+    R.kt[p].textContent = 'no keystrokes yet';
+    R.kt[p].classList.remove('active');
+    clearAct(p);
+  });
+}
+
+// ══ Syntax highlight ══════════════════════════════════════
+function hl(raw) {
+  let s = raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  s = s.replace(/(["'`])(?:(?!\1)[^\\\n]|\\.)*\1/g, m => `<span class="str">${m}</span>`);
+  s = s.replace(/(?<![a-zA-Z_$])\d+(\.\d+)?(?![a-zA-Z_$])/g, m => `<span class="num">${m}</span>`);
+  s = s.replace(/\b(function|return|if|else|for|while|let|const|var|new|this|typeof|null|undefined|true|false|class|import|export|default|of|in|do|break|continue|switch|case|throw|try|catch|finally|async|await|def|pass|and|or|not|is|elif|lambda|yield|with|as|from|print|range|len|None|True|False)\b/g, m => `<span class="kw">${m}</span>`);
+  s = s.replace(/\b([a-zA-Z_]\w*)\s*(?=\()/g, (_,n) => `<span class="fn">${n}</span>`);
+  s = s.replace(/(\/\/[^\n]*|#[^\n]*)/g, m => `<span class="cmt">${m}</span>`);
+  return s;
+}
+
+function renderCode(p, code) {
+  const lines = code.split('\n');
+  R.lc[p].textContent = `${lines.length} line${lines.length !== 1 ? 's' : ''}`;
+  if (!code.trim()) { R.cb[p].innerHTML = '<div class="nc">Editor is empty…</div>'; return; }
+  const t = document.createElement('div'); t.className = 'ct';
+  lines.forEach((line, i) => {
+    const row = document.createElement('div'); row.className = 'cr';
+    const n = document.createElement('span'); n.className='ln'; n.textContent = i+1;
+    const c = document.createElement('span'); c.className='lc2';
+    c.innerHTML = hl(line) + (i === lines.length - 1 ? '<span class="cur"></span>' : '');
+    row.appendChild(n); row.appendChild(c); t.appendChild(row);
+  });
+  R.cb[p].innerHTML = ''; R.cb[p].appendChild(t);
+  R.cb[p].scrollTop = R.cb[p].scrollHeight;
+}
+
+// ══ Activity bar ══════════════════════════════════════════
+function pushAct(p) {
+  ats[p].push(Date.now());
+  if (ats[p].length > 20) ats[p].shift();
+  repaintAct(p);
+}
+function repaintAct(p) {
+  const cols = [...R.ab[p].querySelectorAll('.ac')];
+  const now  = Date.now();
+  ats[p].forEach((ts, i) => {
+    if (!cols[i]) return;
+    const age = now - ts;
+    cols[i].style.height  = Math.max(2, 18 - age/220) + 'px';
+    cols[i].style.opacity = Math.max(0, 1 - age/4000);
+  });
+}
+setInterval(() => ['p1','p2'].forEach(p => { if (ats[p].length) repaintAct(p); }), 250);
+
+function clearAct(p) {
+  ats[p] = [];
+  [...R.ab[p].querySelectorAll('.ac')].forEach(c => { c.style.height='2px'; c.style.opacity='0'; });
+}
+
+function updateKt(p) {
+  const ago = Date.now() - lk[p];
+  const s   = ago < 2000 ? 'just now' : ago < 60000 ? `${Math.round(ago/1000)}s ago` : 'a while ago';
+  R.kt[p].textContent = `${kc[p]} keystrokes · last ${s}`;
+  R.kt[p].classList.add('active');
+  setTimeout(() => R.kt[p].classList.remove('active'), 800);
+}
+setInterval(() => {
+  ['p1','p2'].forEach(p => {
+    if (!kc[p]) return;
+    const ago = Date.now() - lk[p];
+    R.kt[p].textContent = `${kc[p]} keystrokes · last ${ago<2000?'just now':ago<60000?Math.round(ago/1000)+'s ago':'>1m ago'}`;
+  });
+}, 1000);
+
+// ══ Confetti ══════════════════════════════════════════════
+function spawnConfetti(ok, color) {
+  const c = $('conf'); c.innerHTML = '';
+  if (!ok) return;
+  const cols = color.includes('green') ? ['#00ff41','#00cc33','#80ffb0','#fff'] : ['#ff00ff','#cc00cc','#ffaaff','#fff'];
+  for (let i = 0; i < 80; i++) {
+    const el = document.createElement('div'); el.className = 'cf';
+    el.style.cssText = `left:${Math.random()*100}vw;background:${cols[Math.floor(Math.random()*cols.length)]};width:${6+Math.random()*6}px;height:${6+Math.random()*8}px;animation-duration:${1.5+Math.random()*2}s;animation-delay:${Math.random()}s`;
+    c.appendChild(el);
+  }
+}
+</script>
+</body>
+</html>

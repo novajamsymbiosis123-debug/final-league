@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>CODE COMBAT LEAGUE // ADMIN</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet"/>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --g:#00ff41;--m:#ff00ff;--r:#ff3366;--a:#ffaa00;--b:#00aaff;--w:#ffffff;
+      --bg:#030609;--surface:rgba(8,14,28,.9);--border:rgba(0,255,65,.18);
+      --text:#c8d8e8;--dim:rgba(255,255,255,.35);
+    }
+    html{scroll-behavior:smooth}
+    body{font-family:'JetBrains Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+      background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(0,255,65,.07),transparent),
+                 repeating-linear-gradient(0deg,transparent,transparent 40px,rgba(0,255,65,.015) 40px,rgba(0,255,65,.015) 41px)}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes glow{from{text-shadow:0 0 12px var(--g),0 0 30px rgba(0,255,65,.4)}to{text-shadow:0 0 20px var(--g),0 0 55px rgba(0,255,65,.6)}}
+    @keyframes ping{0%,100%{opacity:1}50%{opacity:.2}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes slideIn{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+    @keyframes popIn{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+
+    /* ── LAYOUT ── */
+    .wrapper{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:1.5rem 2rem}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem;padding-bottom:1.2rem;border-bottom:1px solid var(--border);animation:fadeUp .5s ease both}
+    .logo{display:flex;flex-direction:column;gap:.2rem}
+    .logo-main{font-family:'Orbitron',sans-serif;font-size:1.6rem;font-weight:900;color:var(--g);letter-spacing:.12em;animation:glow 2.5s ease-in-out infinite alternate}
+    .logo-sub{font-size:.65rem;letter-spacing:.4em;text-transform:uppercase;color:var(--m);opacity:.7}
+    .header-right{display:flex;align-items:center;gap:1rem}
+    .badge{display:inline-flex;align-items:center;gap:.4rem;font-size:.68rem;letter-spacing:.15em;text-transform:uppercase;padding:.3rem .85rem;border-radius:20px;border:1px solid}
+    .badge-g{color:var(--g);border-color:rgba(0,255,65,.35);background:rgba(0,255,65,.07)}
+    .badge-a{color:var(--a);border-color:rgba(255,170,0,.35);background:rgba(255,170,0,.07)}
+    .badge-r{color:var(--r);border-color:rgba(255,51,102,.35);background:rgba(255,51,102,.07)}
+    .badge-b{color:var(--b);border-color:rgba(0,170,255,.35);background:rgba(0,170,255,.07)}
+    .badge-m{color:var(--m);border-color:rgba(255,0,255,.35);background:rgba(255,0,255,.07)}
+    .dot{width:6px;height:6px;border-radius:50%;background:currentColor}.badge-g .dot{animation:ping 1s infinite}
+
+    /* ── NAV TABS ── */
+    .tabs{display:flex;gap:.5rem;margin-bottom:1.8rem;border-bottom:1px solid var(--border);padding-bottom:0;animation:fadeUp .5s ease .1s both}
+    .tab{font-family:'Orbitron',sans-serif;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:.7rem 1.3rem;border:none;background:transparent;color:rgba(255,255,255,.3);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;margin-bottom:-1px}
+    .tab:hover{color:var(--g);background:rgba(0,255,65,.05)}
+    .tab.active{color:var(--g);border-bottom-color:var(--g);background:rgba(0,255,65,.07)}
+
+    /* ── PANELS ── */
+    .panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1.4rem;animation:fadeUp .5s ease .15s both;backdrop-filter:blur(8px)}
+    .panel-title{font-family:'Orbitron',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--g);margin-bottom:1.2rem;display:flex;align-items:center;gap:.6rem}
+    .panel-title::before{content:'';display:inline-block;width:3px;height:14px;background:var(--g);border-radius:2px}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+    .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+
+    /* ── STAT CARDS ── */
+    .stat{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:6px;padding:1.2rem;text-align:center}
+    .stat-value{font-family:'Orbitron',sans-serif;font-size:2.2rem;font-weight:900;color:var(--g);line-height:1}
+    .stat-label{font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;opacity:.45;margin-top:.4rem}
+    .stat.m .stat-value{color:var(--m)}
+    .stat.a .stat-value{color:var(--a)}
+    .stat.b .stat-value{color:var(--b)}
+    .stat.r .stat-value{color:var(--r)}
+
+    /* ── INPUTS ── */
+    .form-group{display:flex;flex-direction:column;gap:.4rem;margin-bottom:1rem}
+    label{font-size:.65rem;letter-spacing:.2em;text-transform:uppercase;opacity:.5}
+    input,select,textarea{background:rgba(0,0,0,.5);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:.9rem;padding:.65rem 1rem;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+    input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 2px rgba(0,255,65,.1)}
+    select option{background:#0a0e27}
+
+    /* ── BUTTONS ── */
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-family:'Orbitron',sans-serif;font-size:.75rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:.75rem 1.4rem;border-radius:5px;cursor:pointer;transition:all .22s;border:none;white-space:nowrap}
+    .btn-primary{background:rgba(0,255,65,.12);border:1.5px solid var(--g);color:var(--g)}
+    .btn-primary:hover:not(:disabled){background:var(--g);color:#030609;box-shadow:0 0 24px var(--g)}
+    .btn-danger{background:rgba(255,51,102,.1);border:1.5px solid var(--r);color:var(--r)}
+    .btn-danger:hover:not(:disabled){background:var(--r);color:#fff;box-shadow:0 0 20px var(--r)}
+    .btn-warn{background:rgba(255,170,0,.1);border:1.5px solid var(--a);color:var(--a)}
+    .btn-warn:hover:not(:disabled){background:var(--a);color:#030609;box-shadow:0 0 20px var(--a)}
+    .btn-blue{background:rgba(0,170,255,.1);border:1.5px solid var(--b);color:var(--b)}
+    .btn-blue:hover:not(:disabled){background:var(--b);color:#030609;box-shadow:0 0 20px var(--b)}
+    .btn-sm{padding:.5rem .9rem;font-size:.65rem}
+    .btn:disabled{opacity:.3;cursor:not-allowed}
+    .btn-row{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1rem}
+
+    /* ── TABLE ── */
+    .tbl-wrap{overflow-x:auto;border-radius:6px;border:1px solid var(--border)}
+    table{width:100%;border-collapse:collapse;font-size:.82rem}
+    th{background:rgba(0,255,65,.06);color:var(--g);font-size:.65rem;letter-spacing:.2em;text-transform:uppercase;padding:.7rem 1rem;text-align:left;border-bottom:1px solid var(--border)}
+    td{padding:.65rem 1rem;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+    tr:last-child td{border-bottom:none}
+    tr:hover td{background:rgba(0,255,65,.03)}
+    .rank{font-family:'Orbitron',sans-serif;font-weight:900;font-size:.9rem}
+    .rank-1{color:#ffd700}.rank-2{color:#c0c0c0}.rank-3{color:#cd7f32}
+
+    /* ── BRACKET ── */
+    .bracket-level{margin-bottom:1.5rem}
+    .bracket-level-title{font-family:'Orbitron',sans-serif;font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--a);margin-bottom:.8rem;padding:.4rem .8rem;border-left:3px solid var(--a);background:rgba(255,170,0,.05)}
+    .matches-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.8rem}
+    .match-card{background:rgba(0,0,0,.35);border:1px solid var(--border);border-radius:6px;padding:.9rem;transition:border-color .2s}
+    .match-card.active{border-color:var(--a);box-shadow:0 0 12px rgba(255,170,0,.15)}
+    .match-card.complete{border-color:rgba(0,255,65,.3)}
+    .match-card.bye{border-color:rgba(0,170,255,.25)}
+    .match-id{font-size:.6rem;opacity:.35;margin-bottom:.5rem;font-family:monospace}
+    .match-players{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem}
+    .match-player{flex:1;padding:.4rem .7rem;border-radius:4px;font-size:.82rem;border:1px solid var(--border)}
+    .match-player.winner{border-color:var(--g);color:var(--g);background:rgba(0,255,65,.07)}
+    .match-vs{font-size:.7rem;opacity:.4;font-weight:700;flex-shrink:0}
+    .match-status{font-size:.62rem;letter-spacing:.15em;text-transform:uppercase;opacity:.5}
+    .match-status.active{color:var(--a);opacity:1;animation:blink 1s infinite}
+    .match-status.complete{color:var(--g);opacity:1}
+    .match-status.bye{color:var(--b);opacity:.8}
+    .match-actions{display:flex;gap:.4rem;margin-top:.6rem}
+
+    /* ── LOG ── */
+    .log{background:rgba(0,0,0,.4);border:1px solid var(--border);border-radius:4px;padding:1rem;height:200px;overflow-y:auto;font-size:.78rem;line-height:1.8}
+    .log-entry{opacity:0;animation:slideIn .3s ease forwards;border-bottom:1px solid rgba(255,255,255,.04);padding:.2rem 0}
+    .log-ts{color:rgba(255,255,255,.25);margin-right:.6rem}
+    .log-ok{color:var(--g)}.log-info{color:var(--b)}.log-warn{color:var(--a)}.log-err{color:var(--r)}
+
+    /* ── STATUS PILL ── */
+    .status-pill{display:inline-flex;align-items:center;gap:.3rem;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;padding:.2rem .65rem;border-radius:20px;border:1px solid}
+    .status-pill.registration{color:var(--b);border-color:rgba(0,170,255,.3);background:rgba(0,170,255,.07)}
+    .status-pill.screening{color:var(--a);border-color:rgba(255,170,0,.3);background:rgba(255,170,0,.07)}
+    .status-pill.bracket{color:var(--g);border-color:rgba(0,255,65,.3);background:rgba(0,255,65,.07)}
+    .status-pill.complete{color:var(--m);border-color:rgba(255,0,255,.3);background:rgba(255,0,255,.07)}
+
+    /* ── PROGRESS BAR ── */
+    .progress-wrap{background:rgba(0,0,0,.4);border-radius:20px;height:6px;overflow:hidden;margin-top:.5rem}
+    .progress-bar{height:100%;border-radius:20px;background:linear-gradient(90deg,var(--g),var(--m));transition:width .5s ease}
+
+    /* ── TOAST ── */
+    #toast-container{position:fixed;top:1.2rem;right:1.2rem;z-index:9999;display:flex;flex-direction:column;gap:.5rem;pointer-events:none}
+    .toast{padding:.75rem 1.2rem;border-radius:6px;font-size:.78rem;border:1px solid;animation:popIn .3s ease;pointer-events:auto;max-width:320px;display:flex;align-items:center;gap:.6rem}
+    .toast-ok{background:rgba(0,20,10,.95);border-color:var(--g);color:var(--g)}
+    .toast-err{background:rgba(20,0,5,.95);border-color:var(--r);color:var(--r)}
+    .toast-info{background:rgba(0,10,20,.95);border-color:var(--b);color:var(--b)}
+
+    /* ── CHAMPION BANNER ── */
+    #champion-banner{display:none;text-align:center;padding:2.5rem;background:linear-gradient(135deg,rgba(0,255,65,.08),rgba(255,0,255,.08));border:2px solid var(--m);border-radius:12px;margin-bottom:1.5rem;animation:popIn .5s ease}
+    #champion-banner.show{display:block}
+    .champion-crown{font-size:3rem;margin-bottom:.5rem}
+    .champion-name{font-family:'Orbitron',sans-serif;font-size:2.5rem;font-weight:900;background:linear-gradient(90deg,var(--g),var(--m));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    .champion-sub{font-size:.8rem;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-top:.4rem}
+
+    /* ── TAB SECTIONS ── */
+    .tab-section{display:none}.tab-section.active{display:block;animation:fadeUp .35s ease both}
+
+    @media(max-width:768px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}.wrapper{padding:1rem}}
+  </style>
+</head>
+<body>
+<div id="toast-container"></div>
+
+<div class="wrapper">
+  <header>
+    <div class="logo">
+      <div class="logo-main">⚔ CODE COMBAT LEAGUE</div>
+      <div class="logo-sub">Admin Command Center</div>
+    </div>
+    <div class="header-right">
+      <span class="status-pill registration" id="tournament-status-pill"><span class="dot"></span><span id="status-text">REGISTRATION</span></span>
+      <span class="badge badge-g" id="conn-badge"><span class="dot"></span>CONNECTING</span>
+    </div>
+  </header>
+
+  <!-- Champion Banner -->
+  <div id="champion-banner">
+    <div class="champion-crown">🏆</div>
+    <div class="champion-name" id="champion-name">—</div>
+    <div class="champion-sub">Code Combat League Champion</div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="screening">Screening</button>
+    <button class="tab" data-tab="bracket">Bracket</button>
+    <button class="tab" data-tab="match">Match Control</button>
+    <button class="tab" data-tab="leaderboard">Leaderboard</button>
+  </div>
+
+  <!-- OVERVIEW TAB -->
+  <div class="tab-section active" id="tab-overview">
+    <div class="grid-4" style="margin-bottom:1.5rem">
+      <div class="stat"><div class="stat-value" id="stat-total">0</div><div class="stat-label">Registered</div></div>
+      <div class="stat m"><div class="stat-value" id="stat-advanced">0</div><div class="stat-label">Advanced</div></div>
+      <div class="stat a"><div class="stat-value" id="stat-level">0</div><div class="stat-label">Current Level</div></div>
+      <div class="stat b"><div class="stat-value" id="stat-submitted">0</div><div class="stat-label">MCQ Submitted</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">Tournament Controls</div>
+        <div class="form-group">
+          <label>Top N to advance from screening</label>
+          <input type="number" id="top-n-input" value="50" min="2" max="200"/>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-start-screening">▶ Start Screening</button>
+          <button class="btn btn-warn" id="btn-end-screening" disabled>⏹ End Screening</button>
+          <button class="btn btn-blue" id="btn-advance-level" disabled>⏩ Advance Level</button>
+          <button class="btn btn-danger" id="btn-reset-tournament">↺ Full Reset</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Event Log</div>
+        <div class="log" id="admin-log"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:1.2rem">
+      <div class="panel-title">Participants (<span id="p-count">0</span>)</div>
+      <div class="tbl-wrap">
+        <table id="participants-table">
+          <thead><tr><th>#</th><th>Name</th><th>Status</th><th>MCQ Score</th><th>Registered</th></tr></thead>
+          <tbody id="participants-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCREENING TAB -->
+  <div class="tab-section" id="tab-screening">
+    <div class="grid-2" style="margin-bottom:1.2rem">
+      <div class="panel">
+        <div class="panel-title">Screening Config</div>
+        <div class="form-group">
+          <label>Test Duration (seconds)</label>
+          <input type="number" id="mcq-duration" value="3600" min="60" max="7200"/>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-start-screening-2">▶ Start Screening Round</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Submission Progress</div>
+        <div style="margin-bottom:.6rem;font-size:2rem;font-family:'Orbitron',sans-serif;color:var(--g)">
+          <span id="sub-count">0</span> <span style="opacity:.3;font-size:1rem">/ <span id="sub-total">0</span></span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="sub-progress" style="width:0%"></div></div>
+        <div style="margin-top:1rem;font-size:.75rem;opacity:.5">MCQ Time Remaining: <span id="mcq-timer" style="color:var(--a)">--:--</span></div>
+        <div class="btn-row">
+          <button class="btn btn-warn btn-sm" id="btn-end-screening-2" disabled>End & Advance Top N</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">MCQ Leaderboard</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Name</th><th>Score</th><th>% Correct</th><th>C</th><th>C++</th><th>Python</th><th>JS</th></tr></thead>
+          <tbody id="mcq-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- BRACKET TAB -->
+  <div class="tab-section" id="tab-bracket">
+    <div class="panel">
+      <div class="panel-title">Tournament Bracket</div>
+      <div id="bracket-container">
+        <div style="opacity:.3;text-align:center;padding:3rem;font-size:.85rem">Bracket will appear once screening ends and participants advance.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH CONTROL TAB -->
+  <div class="tab-section" id="tab-match">
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">Quick Match Setup</div>
+        <div style="margin-bottom:1rem;font-size:.75rem;opacity:.5">Select a pending match from the bracket, or manually enter players</div>
+        <div class="form-group">
+          <label>Player 1 Name</label>
+          <input type="text" id="p1-name" placeholder="Player 1"/>
+        </div>
+        <div class="form-group">
+          <label>Player 2 Name</label>
+          <input type="text" id="p2-name" placeholder="Player 2"/>
+        </div>
+        <div class="form-group">
+          <label>Challenge</label>
+          <select id="challenge-select">
+            <option value="">-- Select Challenge --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Time Limit (seconds, 0 = challenge default)</label>
+          <input type="number" id="time-limit" value="0" min="0" max="3600"/>
+        </div>
+        <div class="form-group">
+          <label>Match ID (optional — from bracket)</label>
+          <input type="text" id="match-id-input" placeholder="auto"/>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-setup">⚙ Setup Battle</button>
+          <button class="btn btn-primary" id="btn-start">▶ Start Battle</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Battle Controls</div>
+        <div class="grid-2" style="margin-bottom:1rem">
+          <div class="stat"><div class="stat-value" id="p1-timer">--:--</div><div class="stat-label" id="p1-status-label">P1 Timer</div></div>
+          <div class="stat m"><div class="stat-value" id="p2-timer">--:--</div><div class="stat-label" id="p2-status-label">P2 Timer</div></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-warn btn-sm" id="btn-pause">⏸ Pause</button>
+          <button class="btn btn-primary btn-sm" id="btn-resume">▶ Resume</button>
+          <button class="btn btn-danger btn-sm" id="btn-reset">↺ Reset</button>
+        </div>
+        <div style="margin-top:1.2rem">
+          <div style="font-size:.65rem;letter-spacing:.2em;text-transform:uppercase;opacity:.4;margin-bottom:.6rem">Manual Override</div>
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" id="btn-p1-solved">✓ P1 Solved</button>
+            <button class="btn btn-danger btn-sm" id="btn-p1-out">✗ P1 Out</button>
+            <button class="btn btn-primary btn-sm" id="btn-p2-solved">✓ P2 Solved</button>
+            <button class="btn btn-danger btn-sm" id="btn-p2-out">✗ P2 Out</button>
+          </div>
+        </div>
+        <div style="margin-top:1.2rem;background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:4px;padding:.8rem;font-size:.78rem" id="battle-status-display">
+          No active battle. Setup a match to begin.
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:1.2rem">
+      <div class="panel-title">Pending Matches</div>
+      <div id="pending-matches">
+        <div style="opacity:.3;padding:1rem;text-align:center;font-size:.8rem">No pending matches. Start or advance levels to generate matches.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEADERBOARD TAB -->
+  <div class="tab-section" id="tab-leaderboard">
+    <div class="panel">
+      <div class="panel-title">MCQ Screening Leaderboard</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Name</th><th>Score</th><th>%</th><th>Advanced?</th><th>C</th><th>C++</th><th>Python</th><th>JS</th></tr></thead>
+          <tbody id="lb-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:1.2rem">
+      <div class="panel-title">Tournament Progress</div>
+      <div id="level-summary" style="font-size:.82rem;opacity:.5;padding:1rem">No bracket data yet.</div>
+    </div>
+  </div>
+</div><!-- .wrapper -->
+
+<script>
+const socket = io({ query: { role: 'admin' } });
+const CHALLENGES_DATA = {};
+
+// ── STATE ──────────────────────────────────────────────────────
+let state = {
+  tournamentStatus: 'registration',
+  currentLevel: 0,
+  participants: [],
+  advanced: [],
+  bracket: {},
+  submissions: 0,
+  totalParticipants: 0,
+  champion: null,
+};
+
+// ── TABS ───────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-section').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+    if (t.dataset.tab === 'leaderboard') fetchLeaderboard();
+    if (t.dataset.tab === 'bracket') renderBracket(state.bracket);
+    if (t.dataset.tab === 'match') renderPendingMatches();
+  });
+});
+
+// ── SOCKET ─────────────────────────────────────────────────────
+socket.on('connect',       () => { setConnBadge(true); addLog('Connected to league server', 'ok'); });
+socket.on('disconnect',    () => { setConnBadge(false); addLog('Disconnected from server', 'err'); });
+socket.on('connect_error', () => { setConnBadge(false); });
+
+socket.on('state_sync', d => {
+  if (d.tournament) {
+    state.tournamentStatus = d.tournament.status;
+    state.currentLevel = d.tournament.currentLevel;
+    state.totalParticipants = d.tournament.participantCount;
+    updateStatusPill(state.tournamentStatus);
+    updateStats();
+  }
+  if (d.bracket) { state.bracket = d.bracket; }
+  addLog('State synced from server', 'info');
+});
+
+socket.on('participant_joined', ({ id, name, total }) => {
+  state.totalParticipants = total;
+  addLog(`Registered: ${name} (total: ${total})`, 'info');
+  updateStats();
+  fetchParticipants();
+});
+
+socket.on('screening_started', ({ totalQuestions, duration, topN }) => {
+  state.tournamentStatus = 'screening';
+  updateStatusPill('screening');
+  addLog(`Screening started — ${totalQuestions}Q, ${duration}s, top ${topN} advance`, 'ok');
+  updateButtons();
+  updateStats();
+});
+
+socket.on('mcq_tick', ({ remaining }) => {
+  const m = Math.floor(remaining / 60).toString().padStart(2,'0');
+  const s = (remaining % 60).toString().padStart(2,'0');
+  document.getElementById('mcq-timer').textContent = `${m}:${s}`;
+});
+
+socket.on('mcq_ended', () => {
+  addLog('MCQ time expired — auto-ended', 'warn');
+});
+
+socket.on('mcq_submission_update', ({ submitted, total }) => {
+  state.submissions = submitted;
+  state.totalParticipants = total;
+  document.getElementById('sub-count').textContent = submitted;
+  document.getElementById('sub-total').textContent = total;
+  document.getElementById('sub-progress').style.width = total ? `${(submitted/total*100).toFixed(0)}%` : '0%';
+  document.getElementById('stat-submitted').textContent = submitted;
+  addLog(`MCQ submitted: ${submitted}/${total}`, 'info');
+  fetchMCQLeaderboard();
+});
+
+socket.on('screening_ended', ({ topN, advanced, bracket }) => {
+  state.tournamentStatus = 'bracket';
+  state.advanced = advanced;
+  state.bracket = bracket || {};
+  updateStatusPill('bracket');
+  addLog(`Screening ended — ${topN} advanced to Level 1`, 'ok');
+  document.getElementById('stat-advanced').textContent = topN;
+  updateButtons();
+  renderBracket(state.bracket);
+  toast(`${topN} participants advanced to bracket round!`, 'ok');
+});
+
+socket.on('bracket_update', bracket => {
+  state.bracket = bracket;
+  renderBracket(bracket);
+  renderPendingMatches();
+});
+
+socket.on('level_advanced', ({ level, levelName, participants, bracket }) => {
+  state.currentLevel = level;
+  state.bracket = bracket;
+  addLog(`Advanced to ${levelName} — ${participants.length} competitors`, 'ok');
+  document.getElementById('stat-level').textContent = level;
+  toast(`Level ${level} — ${levelName}`, 'info');
+  renderBracket(bracket);
+  renderPendingMatches();
+});
+
+socket.on('level_complete', ({ level, levelName, winners }) => {
+  addLog(`${levelName} complete — ${winners.length} advancing`, 'ok');
+  updateButtons();
+  toast(`${levelName} complete! ${winners.length} winners.`, 'ok');
+});
+
+socket.on('match_complete', ({ matchId, winnerName, level }) => {
+  addLog(`Match complete (L${level}): Winner → ${winnerName}`, 'ok');
+});
+
+socket.on('champion_declared', ({ championName }) => {
+  state.tournamentStatus = 'complete';
+  state.champion = championName;
+  updateStatusPill('complete');
+  document.getElementById('champion-name').textContent = championName;
+  document.getElementById('champion-banner').classList.add('show');
+  addLog(`🏆 CHAMPION: ${championName}`, 'ok');
+  toast(`🏆 CHAMPION: ${championName}`, 'ok');
+});
+
+socket.on('tournament_reset', () => {
+  state = { tournamentStatus: 'registration', currentLevel: 0, participants: [], advanced: [], bracket: {}, submissions: 0, totalParticipants: 0, champion: null };
+  document.getElementById('champion-banner').classList.remove('show');
+  updateStatusPill('registration');
+  updateStats();
+  updateButtons();
+  addLog('Tournament reset', 'warn');
+  toast('Tournament has been reset', 'info');
+  fetchParticipants();
+});
+
+socket.on('error_event', ({ message }) => {
+  addLog(`Error: ${message}`, 'err');
+  toast(message, 'err');
+});
+
+// Battle events
+socket.on('setup', ({ p1Name, p2Name, challengeData }) => {
+  document.getElementById('battle-status-display').innerHTML =
+    `<span style="color:var(--g)">Battle ready</span> — ${p1Name} vs ${p2Name} | ${challengeData.title}`;
+  addLog(`Battle setup: ${p1Name} vs ${p2Name} — ${challengeData.title}`, 'info');
+});
+socket.on('battle_start', () => {
+  addLog('Battle started!', 'ok');
+  document.getElementById('battle-status-display').innerHTML = '<span style="color:var(--a);animation:blink 1s infinite">⚔ BATTLE IN PROGRESS</span>';
+});
+socket.on('timer_tick', ({ player, remaining }) => {
+  const el = document.getElementById(player === 'p1' ? 'p1-timer' : 'p2-timer');
+  el.textContent = fmt(remaining);
+});
+socket.on('player_solved', ({ player, timeUsed }) => {
+  addLog(`${player.toUpperCase()} solved in ${fmt(timeUsed)}`, 'ok');
+});
+socket.on('player_out', ({ player }) => {
+  addLog(`${player.toUpperCase()} timed out / eliminated`, 'warn');
+});
+socket.on('winner', ({ winner, p1Name, p2Name }) => {
+  const name = winner === 'p1' ? p1Name : (winner === 'p2' ? p2Name : 'TIE');
+  addLog(`Winner declared: ${name}`, 'ok');
+  document.getElementById('battle-status-display').innerHTML =
+    `<span style="color:var(--m)">🏆 Winner: ${name}</span>`;
+  toast(`Winner: ${name}`, 'ok');
+});
+socket.on('battle_reset', () => {
+  document.getElementById('p1-timer').textContent = '--:--';
+  document.getElementById('p2-timer').textContent = '--:--';
+  document.getElementById('battle-status-display').textContent = 'Battle reset.';
+});
+
+// ── CONTROLS ───────────────────────────────────────────────────
+document.getElementById('btn-start-screening').addEventListener('click', startScreening);
+document.getElementById('btn-start-screening-2').addEventListener('click', startScreening);
+document.getElementById('btn-end-screening').addEventListener('click', endScreening);
+document.getElementById('btn-end-screening-2').addEventListener('click', endScreening);
+document.getElementById('btn-advance-level').addEventListener('click', () => socket.emit('admin_advance_level'));
+document.getElementById('btn-reset-tournament').addEventListener('click', () => {
+  if (confirm('Are you sure you want to RESET the entire tournament? This cannot be undone.')) {
+    socket.emit('admin_reset_tournament');
+  }
+});
+
+function startScreening() {
+  const topN = parseInt(document.getElementById('top-n-input').value) || 50;
+  const duration = parseInt(document.getElementById('mcq-duration').value) || 3600;
+  socket.emit('admin_start_screening', { topN, duration });
+  updateButtons();
+}
+function endScreening() {
+  const topN = parseInt(document.getElementById('top-n-input').value) || 50;
+  socket.emit('admin_end_screening', { topN });
+}
+
+// Match controls
+document.getElementById('btn-setup').addEventListener('click', () => {
+  const p1 = document.getElementById('p1-name').value.trim() || 'PLAYER 1';
+  const p2 = document.getElementById('p2-name').value.trim() || 'PLAYER 2';
+  const cid = parseInt(document.getElementById('challenge-select').value);
+  const tl  = parseInt(document.getElementById('time-limit').value) || 0;
+  const mid = document.getElementById('match-id-input').value.trim() || null;
+  if (!cid) { toast('Select a challenge first', 'err'); return; }
+  socket.emit('setup', { p1Name: p1, p2Name: p2, challengeId: cid, timeLimit: tl, matchId: mid });
+});
+document.getElementById('btn-start').addEventListener('click', () => socket.emit('start'));
+document.getElementById('btn-pause').addEventListener('click', () => socket.emit('pause'));
+document.getElementById('btn-resume').addEventListener('click', () => socket.emit('resume'));
+document.getElementById('btn-reset').addEventListener('click', () => socket.emit('reset'));
+document.getElementById('btn-p1-solved').addEventListener('click', () => socket.emit('host_mark_solved', { player: 'p1' }));
+document.getElementById('btn-p1-out').addEventListener('click', () => socket.emit('host_mark_out', { player: 'p1' }));
+document.getElementById('btn-p2-solved').addEventListener('click', () => socket.emit('host_mark_solved', { player: 'p2' }));
+document.getElementById('btn-p2-out').addEventListener('click', () => socket.emit('host_mark_out', { player: 'p2' }));
+
+// ── RENDER ─────────────────────────────────────────────────────
+function renderBracket(bracket) {
+  const cont = document.getElementById('bracket-container');
+  if (!bracket || Object.keys(bracket).length === 0) {
+    cont.innerHTML = '<div style="opacity:.3;text-align:center;padding:3rem;font-size:.85rem">No bracket data yet.</div>';
+    return;
+  }
+  let html = '';
+  for (const [level, matches] of Object.entries(bracket).sort((a,b)=>a[0]-b[0])) {
+    const levelNames = {1:'Level 1 — Code Combat (50→25)',2:'Level 2 — Knockout',3:'Level 3 — Advanced Knockout',4:'Level 4 — Semi-Finals',5:'Level 5 — Grand Final'};
+    html += `<div class="bracket-level"><div class="bracket-level-title">${levelNames[level] || 'Level ' + level} <span style="opacity:.4;font-size:.75em">(${matches.length} matches)</span></div><div class="matches-grid">`;
+    for (const m of matches) {
+      const cls = m.status === 'active' ? 'active' : m.status === 'complete' ? 'complete' : m.status === 'bye' ? 'bye' : '';
+      const p1cls = m.winnerId === m.p1Id ? 'winner' : '';
+      const p2cls = m.winnerId === m.p2Id ? 'winner' : '';
+      html += `<div class="match-card ${cls}">
+        <div class="match-id">#${m.matchId}</div>
+        <div class="match-players">
+          <div class="match-player ${p1cls}">${m.p1Name || '—'}</div>
+          <div class="match-vs">VS</div>
+          <div class="match-player ${p2cls}">${m.status === 'bye' ? 'BYE' : (m.p2Name || '—')}</div>
+        </div>
+        <div class="match-status ${m.status}">${m.status.toUpperCase()}</div>
+        ${m.status === 'pending' ? `<div class="match-actions">
+          <button class="btn btn-primary btn-sm" onclick="loadMatch('${m.matchId}','${m.p1Name}','${m.p2Name}')">⚙ Setup</button>
+        </div>` : ''}
+      </div>`;
+    }
+    html += '</div></div>';
+  }
+  cont.innerHTML = html;
+}
+
+function renderPendingMatches() {
+  const cont = document.getElementById('pending-matches');
+  let pending = [];
+  for (const matches of Object.values(state.bracket)) {
+    for (const m of matches) {
+      if (m.status === 'pending') pending.push(m);
+    }
+  }
+  if (!pending.length) {
+    cont.innerHTML = '<div style="opacity:.3;padding:1rem;text-align:center;font-size:.8rem">No pending matches.</div>';
+    return;
+  }
+  let html = '<div class="matches-grid">';
+  for (const m of pending) {
+    html += `<div class="match-card">
+      <div class="match-id">#${m.matchId} — Level ${m.level}</div>
+      <div class="match-players">
+        <div class="match-player">${m.p1Name || '—'}</div>
+        <div class="match-vs">VS</div>
+        <div class="match-player">${m.p2Name || '—'}</div>
+      </div>
+      <div class="match-actions">
+        <button class="btn btn-primary btn-sm" onclick="loadMatch('${m.matchId}','${m.p1Name}','${m.p2Name}')">⚙ Load Match</button>
+      </div>
+    </div>`;
+  }
+  html += '</div>';
+  cont.innerHTML = html;
+}
+
+window.loadMatch = (matchId, p1, p2) => {
+  document.querySelector('[data-tab="match"]').click();
+  document.getElementById('p1-name').value = p1 || '';
+  document.getElementById('p2-name').value = p2 || '';
+  document.getElementById('match-id-input').value = matchId;
+  addLog(`Loaded match: ${p1} vs ${p2}`, 'info');
+  toast(`Match loaded: ${p1} vs ${p2}`, 'info');
+};
+
+async function fetchParticipants() {
+  try {
+    const r = await fetch('/api/participants');
+    const d = await r.json();
+    state.totalParticipants = d.count;
+    updateStats();
+    document.getElementById('p-count').textContent = d.count;
+    const tbody = document.getElementById('participants-body');
+    tbody.innerHTML = d.participants.map((p, i) => `
+      <tr>
+        <td style="opacity:.4">${i+1}</td>
+        <td style="font-weight:700">${esc(p.name)}</td>
+        <td>${p.advanced ? '<span class="badge badge-g"><span class="dot"></span>ADVANCED</span>' : '<span class="badge">REGISTERED</span>'}</td>
+        <td style="color:var(--a)">${p.score !== null ? p.score + '%' : '—'}</td>
+        <td style="opacity:.4;font-size:.75rem">${new Date(p.registeredAt).toLocaleTimeString()}</td>
+      </tr>
+    `).join('');
+  } catch(e) {}
+}
+
+async function fetchLeaderboard() {
+  try {
+    const r = await fetch('/api/leaderboard');
+    const d = await r.json();
+    const tbody = document.getElementById('lb-body');
+    tbody.innerHTML = d.leaderboard.map((p, i) => `
+      <tr>
+        <td class="rank ${i<3 ? 'rank-'+(i+1) : ''}">${i+1}</td>
+        <td style="font-weight:700">${esc(p.name)}</td>
+        <td style="color:var(--g)">${p.score}/${p.total}</td>
+        <td style="color:var(--a)">${p.percentage}%</td>
+        <td>${d.advanced.includes(p.id) ? '<span style="color:var(--g)">✓</span>' : '<span style="opacity:.3">✗</span>'}</td>
+        <td>${p.byLang?.C ? p.byLang.C.correct+'/'+p.byLang.C.total : '—'}</td>
+        <td>${p.byLang?.['C++'] ? p.byLang['C++'].correct+'/'+p.byLang['C++'].total : '—'}</td>
+        <td>${p.byLang?.Python ? p.byLang.Python.correct+'/'+p.byLang.Python.total : '—'}</td>
+        <td>${p.byLang?.JavaScript ? p.byLang.JavaScript.correct+'/'+p.byLang.JavaScript.total : '—'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="9" style="opacity:.3;text-align:center;padding:2rem">No submissions yet</td></tr>';
+  } catch(e) {}
+}
+
+async function fetchMCQLeaderboard() {
+  try {
+    const r = await fetch('/api/leaderboard');
+    const d = await r.json();
+    const tbody = document.getElementById('mcq-table-body');
+    tbody.innerHTML = d.leaderboard.slice(0, 20).map((p, i) => `
+      <tr>
+        <td class="rank ${i<3 ? 'rank-'+(i+1) : ''}">${i+1}</td>
+        <td>${esc(p.name)}</td>
+        <td style="color:var(--g)">${p.score}/${p.total}</td>
+        <td style="color:var(--a)">${p.percentage}%</td>
+        <td>${p.byLang?.C ? p.byLang.C.correct+'/'+p.byLang.C.total : '—'}</td>
+        <td>${p.byLang?.['C++'] ? p.byLang['C++'].correct+'/'+p.byLang['C++'].total : '—'}</td>
+        <td>${p.byLang?.Python ? p.byLang.Python.correct+'/'+p.byLang.Python.total : '—'}</td>
+        <td>${p.byLang?.JavaScript ? p.byLang.JavaScript.correct+'/'+p.byLang.JavaScript.total : '—'}</td>
+      </tr>
+    `).join('');
+  } catch(e) {}
+}
+
+async function loadChallenges() {
+  try {
+    const r = await fetch('/api/challenges');
+    const chs = await r.json();
+    const sel = document.getElementById('challenge-select');
+    sel.innerHTML = '<option value="">-- Select Challenge --</option>' +
+      chs.map(c => `<option value="${c.id}">${c.title} (${c.difficulty})</option>`).join('');
+  } catch(e) {}
+}
+
+// ── HELPERS ────────────────────────────────────────────────────
+function updateStats() {
+  document.getElementById('stat-total').textContent = state.totalParticipants;
+  document.getElementById('stat-advanced').textContent = state.advanced?.length || 0;
+  document.getElementById('stat-level').textContent = state.currentLevel;
+  document.getElementById('stat-submitted').textContent = state.submissions;
+}
+
+function updateStatusPill(status) {
+  const pill = document.getElementById('tournament-status-pill');
+  pill.className = 'status-pill ' + status;
+  const labels = { registration:'REGISTRATION', screening:'SCREENING', bracket:'BRACKET', complete:'COMPLETE' };
+  document.getElementById('status-text').textContent = labels[status] || status.toUpperCase();
+}
+
+function updateButtons() {
+  const s = state.tournamentStatus;
+  document.getElementById('btn-start-screening').disabled = s !== 'registration';
+  document.getElementById('btn-start-screening-2').disabled = s !== 'registration';
+  document.getElementById('btn-end-screening').disabled = s !== 'screening';
+  document.getElementById('btn-end-screening-2').disabled = s !== 'screening';
+  document.getElementById('btn-advance-level').disabled = s !== 'bracket';
+}
+
+function setConnBadge(ok) {
+  const el = document.getElementById('conn-badge');
+  el.className = 'badge ' + (ok ? 'badge-g' : 'badge-r');
+  el.innerHTML = `<span class="dot"></span>${ok ? 'CONNECTED' : 'OFFLINE'}`;
+}
+
+function addLog(msg, type = 'info') {
+  const log = document.getElementById('admin-log');
+  const now = new Date().toLocaleTimeString();
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="log-ts">${now}</span><span class="log-${type}">${msg}</span>`;
+  log.prepend(div);
+  while (log.children.length > 100) log.removeChild(log.lastChild);
+}
+
+function toast(msg, type = 'info') {
+  const tc = document.getElementById('toast-container');
+  const div = document.createElement('div');
+  div.className = `toast toast-${type}`;
+  div.textContent = msg;
+  tc.appendChild(div);
+  setTimeout(() => div.remove(), 4000);
+}
+
+function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// ── INIT ───────────────────────────────────────────────────────
+loadChallenges();
+fetchParticipants();
+setInterval(fetchParticipants, 10000);
+</script>
+</body>
+</html>

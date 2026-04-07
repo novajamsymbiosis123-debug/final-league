@@ -1,0 +1,24 @@
+{
+  "name": "code-combat-league",
+  "version": "1.0.0",
+  "description": "Code Combat League — full tournament system with MCQ screening, knockout brackets, and live 1v1 battles",
+  "main": "league-server.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "scripts": {
+    "start": "node league-server.js",
+    "dev": "nodemon league-server.js",
+    "start:battle-only": "node server.js",
+    "health": "curl -sf http://localhost:${PORT:-4000}/health || echo FAIL"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}
